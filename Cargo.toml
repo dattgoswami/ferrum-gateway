@@ -1,0 +1,50 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ferrum-gateway-core",
+    "crates/ferrum-gateway-server",
+    "crates/ferrum-gateway-llm",
+    "crates/ferrum-gateway-mcp",
+    "crates/ferrum-gateway-ferrum",
+    "examples/mock-upstream",
+    "examples/mock-llm",
+    "examples/mock-tokengate",
+    "examples/mock-mcp",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://example.invalid/ferrum-gateway"
+rust-version = "1.75"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+thiserror = "1"
+clap = { version = "4", features = ["derive"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+url = "2"
+
+# Phase 2 — data plane and admin plane
+async-trait = "0.1"
+bytes = "1"
+http = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
+axum = "0.7"
+hyper = { version = "1", features = ["full"] }
+pingora = { version = "0.8", features = ["proxy"] }
+pingora-core = "0.8"
+pingora-proxy = "0.8"
+pingora-http = "0.8"
+
+# Test-only
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "blocking"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

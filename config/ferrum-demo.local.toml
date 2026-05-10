@@ -1,0 +1,106 @@
+# Ferrum Gateway Phase 9 local demo configuration.
+#
+# Mock-first by default:
+#   - mock-llm primary      -> http://127.0.0.1:9201
+#   - mock-llm fallback     -> http://127.0.0.1:9202
+#   - mock-tokengate        -> http://127.0.0.1:9300
+#   - mock-mcp              -> http://127.0.0.1:9400/mcp
+#
+# This file is intentionally runnable without external network or secrets.
+# Optional provider swaps for axon, Ollama, NVIDIA, tokengate, and ferrum-mcp
+# are documented inline below. Keep real API keys in environment variables.
+
+[server]
+bind = "127.0.0.1:8080"
+admin_bind = "127.0.0.1:8081"
+service_name = "ferrum-gateway-demo"
+log_format = "pretty"
+
+[[routes]]
+id = "agent-chat"
+kind = "llm"
+match.path_prefix = "/v1/chat/completions"
+match.methods = ["POST"]
+llm_policy = "demo-chat"
+body_limit_bytes = 1048576
+timeout_ms = 30000
+
+[[routes]]
+id = "agent-tools"
+kind = "mcp"
+match.path_prefix = "/mcp"
+match.methods = ["POST"]
+upstreams = ["http://127.0.0.1:9400/mcp"]
+body_limit_bytes = 1048576
+timeout_ms = 30000
+
+[events]
+in_memory_capacity = 2048
+
+# Enabled for the local demo so usage events leave the gateway and can be
+# inspected through mock-tokengate's /_test/seen endpoint. Lenient mode keeps
+# the agent request successful if the mock sink is down.
+[metering.tokengate]
+endpoint = "http://127.0.0.1:9300"
+queue_capacity = 1024
+batch_size = 1
+flush_interval_ms = 200
+request_timeout_ms = 3000
+required = false
+
+# Mock provider chain. The primary/fallback names deliberately mirror Ferrum
+# services without requiring them: axon-local can be replaced by a real axon
+# OpenAI-compatible endpoint when available.
+[[llm.providers]]
+id = "axon-local"
+kind = "openai-compatible"
+base_url = "http://127.0.0.1:9201"
+default_model = "axon-sim"
+
+[[llm.providers]]
+id = "mock-llm-secondary"
+kind = "openai-compatible"
+base_url = "http://127.0.0.1:9202"
+default_model = "axon-sim"
+
+# Optional local Ollama swap:
+#   1. Run: ollama pull <model>, for example gpt-oss:20b or llama3.2.
+#   2. Replace axon-local.base_url with "http://127.0.0.1:11434/v1".
+#   3. Replace default_model with the exact Ollama model tag.
+# Ollama's OpenAI-compatible API accepts /v1/chat/completions.
+#
+# Optional NVIDIA NIM / hosted API swap:
+#   1. export NVIDIA_API_KEY="nvapi-..."
+#   2. Replace axon-local.base_url with "https://integrate.api.nvidia.com/v1".
+#   3. Add api_key_env = "NVIDIA_API_KEY".
+#   4. Replace default_model with a model available to your account.
+
+[llm.policies.demo-chat]
+primary = "axon-local"
+fallbacks = ["mock-llm-secondary"]
+max_input_tokens = 512
+max_output_tokens = 128
+timeout_ms = 30000
+budget = "demo-run-cap"
+
+[llm.budgets.demo-run-cap]
+scope = "run"
+max_total_tokens = 10000
+
+# Optional real tokengate swap:
+#   endpoint = "http://127.0.0.1:3000"
+#   api_key_env = "TOKENGATE_API_KEY"
+# Keep required = false for demos; set required = true only when fail-closed
+# metering is an intentional product behavior.
+
+[mcp.policy]
+default_action = "deny"
+allow_tools = ["coding/read_file", "coding/grep", "coding/run_tests"]
+approval_required = ["coding/write_file", "coding/apply_patch", "coding/git_commit"]
+deny_tools = ["secrets/read", "shell/raw"]
+protected_paths = [".env", ".env.*", ".git/**", ".ssh/**", "**/*secret*"]
+
+# Optional real ferrum-mcp swap:
+#   FERRUM_WORKSPACE_ROOTS="$PWD" cargo run -- --transport http
+#   then set the agent-tools upstream to the ferrum-mcp HTTP /mcp endpoint,
+#   usually "http://127.0.0.1:3000/mcp".

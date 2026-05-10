@@ -1,0 +1,223 @@
+# Ferrum Gateway — example configuration.
+#
+# Phases 2–5 land the generic gateway: routing, auth, rate-limits,
+# body-limits, streaming proxying, timeouts, retries, and circuit
+# breakers. Phase 6 adds the LLM module: `kind = "llm"` routes proxy
+# OpenAI-compatible chat completions to the configured provider chain,
+# preserve SSE streaming, and emit usage events.
+#
+# Secrets MUST live in environment variables, never inline.
+#
+# Quickstart:
+#   1) Generic HTTP demo:
+#        cargo run -p mock-upstream
+#        cargo run -p ferrum-gateway-server -- --config config/gateway.example.toml
+#        curl -i http://127.0.0.1:8080/api/echo
+#        curl -i http://127.0.0.1:8081/healthz
+#
+#   2) LLM demo (uses the bundled mock-llm — no real provider needed):
+#        cargo run -p mock-llm -- --bind 127.0.0.1:9201 --profile axon-local
+#        cargo run -p mock-llm -- --bind 127.0.0.1:9202 --profile mock-secondary
+#        cargo run -p ferrum-gateway-server -- --config config/gateway.example.toml
+#        curl -sS -X POST http://127.0.0.1:8080/v1/chat/completions \
+#          -H 'content-type: application/json' \
+#          -d '{"model":"axon-sim","messages":[{"role":"user","content":"hi"}]}'
+#        curl -N -X POST http://127.0.0.1:8080/v1/chat/completions \
+#          -H 'content-type: application/json' \
+#          -d '{"model":"axon-sim","stream":true,"messages":[{"role":"user","content":"hi"}]}'
+#        curl -s http://127.0.0.1:8081/metrics | grep gateway_llm_
+
+[server]
+bind = "0.0.0.0:8080"
+admin_bind = "127.0.0.1:8081"
+service_name = "ferrum-gateway"
+log_format = "pretty"
+
+# --- Generic HTTP route, demo of mock-upstream proxying --------------------
+[[routes]]
+id = "api-echo"
+match.path_prefix = "/api/echo"
+match.methods = ["GET", "POST"]
+upstreams = ["http://127.0.0.1:9090"]
+timeout_ms = 1500
+body_limit_bytes = 1048576
+
+# --- Streaming demo: SSE + chunked transfer-encoding ----------------------
+# `streaming = true` opts the route into incremental upstream→downstream
+# proxying. The gateway must not buffer response bodies on these routes
+# and (Phase 5+) must not retry them once the upstream is selected.
+[[routes]]
+id = "stream-sse"
+match.path_prefix = "/sse"
+match.methods = ["GET"]
+upstreams = ["http://127.0.0.1:9090"]
+streaming = true
+timeout_ms = 60000
+
+[[routes]]
+id = "stream-chunked"
+match.path_prefix = "/chunked"
+match.methods = ["GET"]
+upstreams = ["http://127.0.0.1:9090"]
+streaming = true
+timeout_ms = 60000
+
+# --- A second HTTP route, illustrating strip_prefix + auth/rate-limit ------
+# (Phase 2 routes traffic by config but does not yet enforce auth/rate-limit;
+#  those land in Phase 3. The upstream below is illustrative — bring your
+#  own service when you exercise this route.)
+[[routes]]
+id = "api-users"
+match.path_prefix = "/api/users"
+match.methods = ["GET", "POST"]
+upstreams = ["http://127.0.0.1:9101"]
+strip_prefix = "/api/users"
+timeout_ms = 1500
+body_limit_bytes = 1048576
+auth = "api-key"
+rate_limit = "standard"
+circuit_breaker = "default"
+
+[routes.retries]
+max_attempts = 2
+retry_on_status = [502, 503, 504]
+retry_on_methods = ["GET", "HEAD"]
+
+# --- LLM route (Phase 6) ---------------------------------------------------
+# OpenAI-compatible chat/completions. Routed through `default-chat` policy:
+# primary = axon-local; fallback = mock-llm-secondary. Streaming preserved
+# by the executor; SSE chunks pass through chunk-by-chunk.
+[[routes]]
+id = "openai-compatible-chat"
+kind = "llm"
+match.path_prefix = "/v1/chat/completions"
+match.methods = ["POST"]
+llm_policy = "default-chat"
+body_limit_bytes = 1048576
+
+# --- MCP route (Phase 8) ---------------------------------------------------
+# Proxies JSON-RPC `tools/call` traffic to a configured MCP upstream under
+# the global `[mcp.policy]` block below. Decision order per request:
+#   1. exact-name DENY  -> 200 + JSON-RPC error -32001
+#   2. exact-name APPROVAL_REQUIRED -> 200 + JSON-RPC error -32002
+#   3. exact-name ALLOW or ALLOW-by-default -> path guard
+#   4. path guard hit on any { path | file | file_path | cwd | workspace |
+#      directory | dir | paths | files } argument -> 200 + JSON-RPC error
+#      -32003 (the path is never forwarded to the upstream)
+#   5. otherwise forward to `upstreams[0]` and stream the response back
+#
+# Run the bundled mock-mcp upstream for the demo:
+#   cargo run -p mock-mcp -- --bind 127.0.0.1:9400
+[[routes]]
+id = "mcp-tools"
+kind = "mcp"
+match.path_prefix = "/mcp"
+match.methods = ["POST"]
+upstreams = ["http://127.0.0.1:9400"]
+body_limit_bytes = 1048576
+timeout_ms = 30000
+
+# --- Auth ------------------------------------------------------------------
+[auth.api_keys]
+demo = "fgw_demo_key_replace_me"
+
+# --- Rate limits -----------------------------------------------------------
+[rate_limits.standard]
+requests_per_second = 20
+burst = 40
+scope = "api_key"
+
+# --- Circuit breakers (Phase 5) --------------------------------------------
+# Per-(route, upstream) breaker. Trips when a single peer accumulates
+# `failure_threshold` consecutive connect-level failures. After
+# `open_window_ms` it admits one probe; that probe's outcome closes the
+# breaker (success) or re-arms it (failure).
+[circuit_breakers.default]
+failure_threshold = 5
+success_threshold = 1
+open_window_ms = 30000
+
+# --- Events (Phase 6) ------------------------------------------------------
+# Bounded in-memory ring buffer for ModelSelected / ModelUsageRecorded /
+# RequestFinished / RequestFailed events. Future phases plug additional
+# transport sinks (tokengate HTTP — Phase 7, ferrum-memory — later) on
+# top of this default.
+[events]
+in_memory_capacity = 1024
+
+# --- LLM providers (Phase 6) ----------------------------------------------
+# `axon-local` and `mock-llm-secondary` are both backed by the bundled
+# `mock-llm` example so the demo runs offline. Swap base_urls to point
+# at any OpenAI-compatible server (axon, vLLM, OpenAI itself, …).
+[[llm.providers]]
+id = "axon-local"
+kind = "openai-compatible"
+base_url = "http://127.0.0.1:9201"
+default_model = "axon-sim"
+
+[[llm.providers]]
+id = "mock-llm-secondary"
+kind = "openai-compatible"
+base_url = "http://127.0.0.1:9202"
+default_model = "axon-sim"
+
+# `[llm.providers]` accepts `kind = "anthropic-compatible"` for forward
+# compatibility, but the Phase 6 executor refuses to dispatch to it
+# (returns UnsupportedProviderKind). Wired in Phase 7+.
+
+# --- LLM policies (Phase 6) -----------------------------------------------
+# Provider chain: primary then each entry in `fallbacks`, in order.
+# Fallback fires on timeout, connect error, or any 5xx response. Once
+# the upstream returns headers (and a streaming body has begun), we
+# commit — pre-byte fallback only.
+[llm.policies.default-chat]
+primary = "axon-local"
+fallbacks = ["mock-llm-secondary"]
+max_input_tokens = 100000
+max_output_tokens = 4096
+# `budget_usd_per_run` is parsed for forward compatibility but the
+# gateway does not enforce dollar caps. Token enforcement is done via
+# the `budget = "<name>"` reference into `[llm.budgets]` below.
+budget_usd_per_run = "1.00"
+timeout_ms = 30000
+budget = "run-cap"
+
+# --- Budgets (Phase 7) -----------------------------------------------------
+# Per-(api_key | session | run) token budget. The pre-call gate uses
+# `max_input + max_output` from the policy as a worst-case estimate; the
+# post-call accumulator records actual reported tokens. Send
+# `x-ferrum-run-id: <opaque>` (or session-id) to anchor the bucket.
+[llm.budgets.run-cap]
+scope = "run"
+max_total_tokens = 100000
+
+# --- Metering sink (Phase 7) ----------------------------------------------
+# Optional. With this block present the gateway ships every UsageEvent
+# to a tokengate-compatible `/v1/events` endpoint via a bounded async
+# worker. With it absent (or commented out) usage events live only in
+# the in-memory ring buffer + structured logs.
+#
+# Lenient mode is the default: a sink failure or queue-full event drops
+# the metering event and lets the user request through. Set
+# `required = true` to fail-closed: the gateway refuses LLM calls until
+# the sink has reported at least one healthy flush.
+#
+# To run the demo locally:
+#   cargo run -p mock-tokengate -- --bind 127.0.0.1:9300
+#
+# [metering.tokengate]
+# endpoint = "http://127.0.0.1:9300"
+# api_key_env = "TOKENGATE_API_KEY"
+# queue_capacity = 1024
+# batch_size = 32
+# flush_interval_ms = 1000
+# request_timeout_ms = 5000
+# required = false
+
+# --- MCP policy (Phase 8) --------------------------------------------------
+[mcp.policy]
+default_action = "deny"
+allow_tools = ["coding/read_file", "coding/grep", "coding/run_tests"]
+approval_required = ["coding/write_file", "coding/apply_patch", "coding/git_commit"]
+deny_tools = ["secrets/read", "shell/raw"]
+protected_paths = [".env", ".env.*", ".git/**", ".ssh/**", "**/*secret*"]

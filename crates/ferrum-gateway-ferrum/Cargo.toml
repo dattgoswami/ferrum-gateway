@@ -1,0 +1,20 @@
+[package]
+name = "ferrum-gateway-ferrum"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Optional: Ferrum stack adapters (axon, tokengate, ferrum-mcp, ferrum-memory, ferrum-evals). Phase 7+."
+
+[dependencies]
+ferrum-gateway-core = { path = "../ferrum-gateway-core" }
+ferrum-gateway-llm = { path = "../ferrum-gateway-llm" }
+ferrum-gateway-mcp = { path = "../ferrum-gateway-mcp" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+reqwest = { workspace = true, features = ["json"] }
+tracing = { workspace = true }
+parking_lot = "0.12"
+thiserror = { workspace = true }

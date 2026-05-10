@@ -1,0 +1,250 @@
+# =============================================================================
+# Rust Build Artifacts
+# =============================================================================
+/target/
+**/target/
+Cargo.lock
+
+# =============================================================================
+# Rust Toolchain & Tooling
+# =============================================================================
+# Rust Analyzer
+.rust-analyzer/
+rust-analyzer.bash
+
+# Cargo
+.cargo/
+Cargo.toml.orig
+
+# Rustfmt
+rustfmt.toml.orig
+
+# Clippy
+clippy.toml.orig
+
+# Cargo Watch
+cargo-watch.toml
+
+# Cargo Edit
+.cargo-edit.toml
+
+# Cargo Binstall
+.cargo-binstall/
+
+# =============================================================================
+# IDE & Editor Files
+# =============================================================================
+# VSCode
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# IntelliJ IDEA / RustRover
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# JetBrains Rider
+.idea/
+*.sln
+*.suo
+*.user
+
+# Vim / Neovim
+[._]*.s[a-v][a-z]
+[._]*.sw[a-p]
+[._]s[a-rt-v][a-z]
+[._]ss[a-gi-z]
+[._]sw[a-p]
+Session.vim
+Sessionx.vim
+.netrwhist
+*~
+tags
+tags.lock
+tags.temp
+
+# Emacs
+*~
+\#*\#
+/.emacs.desktop
+/.emacs.desktop.lock
+*.elc
+auto-save-list
+tramp
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# =============================================================================
+# OS-Specific Files
+# =============================================================================
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+*.stackdump
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.lnk
+*.url
+
+# Linux
+*~
+.directory
+.Trash-*
+.nfs*
+
+# =============================================================================
+# Testing & Benchmarking
+# =============================================================================
+# Test artifacts
+*.profraw
+*.profdata
+tarpaulin-report.html
+tarpaulin-report.json
+cobertura.xml
+lcov.info
+
+# Criterion benchmarks
+criterion/
+
+# =============================================================================
+# Documentation & Generated Files
+# =============================================================================
+# Documentation
+/doc/
+**/doc/
+*.rs.bk
+
+# Generated files
+*.pb.go
+*.pb.rs
+*.generated.*
+
+# =============================================================================
+# Temporary & Backup Files
+# =============================================================================
+*.tmp
+*.temp
+*.bak
+*.backup
+*.swp
+*.swo
+*~
+.cache/
+tmp/
+temp/
+
+# =============================================================================
+# Security & Secrets
+# =============================================================================
+# Environment files
+.env
+.env.local
+.env.*.local
+.envrc
+.secrets
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+*.cer
+*.der
+id_rsa
+id_rsa.pub
+*.gpg
+
+# =============================================================================
+# Docker & Container
+# =============================================================================
+.dockerignore
+docker-compose.override.yml
+
+# =============================================================================
+# CI/CD
+# =============================================================================
+# GitHub Actions
+.github/workflows/*.log
+
+# GitLab CI
+.gitlab-ci.local
+
+# =============================================================================
+# Logs & Debug
+# =============================================================================
+*.log
+logs/
+*.debug
+*.trace
+
+# =============================================================================
+# Database
+# =============================================================================
+*.db
+*.sqlite
+*.sqlite3
+*.db-shm
+*.db-wal
+
+# =============================================================================
+# Load Testing
+# =============================================================================
+# k6
+k6-report.html
+k6-report.json
+
+# =============================================================================
+# Misc
+# =============================================================================
+# Node modules (if any JS tooling)
+node_modules/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Python (if any Python tooling)
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+venv/
+env/
+ENV/
+.venv
+
+# Backup files
+*.orig
+*.rej
+*.patch
+
+# Lock files (keep Cargo.lock for workspace, ignore for individual crates)
+crates/*/Cargo.lock
+
+PROGRESS.md

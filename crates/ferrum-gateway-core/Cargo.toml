@@ -1,0 +1,22 @@
+[package]
+name = "ferrum-gateway-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Generic gateway core: config, routing, auth, rate limits, resilience, observability."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+url = { workspace = true }
+
+# Phase 3 — auth, rate limits, metrics
+parking_lot = "0.12"
+prometheus = { version = "0.13", default-features = false }
+sha2 = "0.10"

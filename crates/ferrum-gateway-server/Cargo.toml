@@ -1,0 +1,48 @@
+[package]
+name = "ferrum-gateway-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Ferrum Gateway server binary: loads config, runs the data + admin planes."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "ferrum-gateway"
+path = "src/main.rs"
+
+[dependencies]
+ferrum-gateway-core = { path = "../ferrum-gateway-core" }
+ferrum-gateway-llm = { path = "../ferrum-gateway-llm" }
+ferrum-gateway-mcp = { path = "../ferrum-gateway-mcp" }
+ferrum-gateway-ferrum = { path = "../ferrum-gateway-ferrum" }
+clap = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+futures = "0.3"
+
+# Phase 2 — data plane (Pingora) + admin plane (axum)
+async-trait = { workspace = true }
+bytes = { workspace = true }
+http = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true }
+pingora = { workspace = true }
+pingora-core = { workspace = true }
+pingora-proxy = { workspace = true }
+pingora-http = { workspace = true }
+
+[dev-dependencies]
+mock-upstream = { path = "../../examples/mock-upstream" }
+mock-llm = { path = "../../examples/mock-llm" }
+mock-tokengate = { path = "../../examples/mock-tokengate" }
+mock-mcp = { path = "../../examples/mock-mcp" }
+reqwest = { workspace = true }
+tokio = { workspace = true }
+tempfile = "3"

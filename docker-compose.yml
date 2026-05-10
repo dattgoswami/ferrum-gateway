@@ -1,0 +1,145 @@
+services:
+  gateway:
+    build:
+      context: .
+    image: ferrum-gateway:local
+    depends_on:
+      - mock-upstream
+      - mock-llm-primary
+      - mock-llm-fallback
+      - mock-mcp
+      - mock-tokengate
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+    environment:
+      RUST_LOG: info
+    entrypoint: ["/bin/sh", "-lc"]
+    command:
+      - |
+        cat > /tmp/ferrum-gateway.compose.toml <<'EOF'
+        [server]
+        bind = "0.0.0.0:8080"
+        admin_bind = "0.0.0.0:8081"
+        service_name = "ferrum-gateway"
+        log_format = "json"
+
+        [[routes]]
+        id = "api-echo"
+        match.path_prefix = "/api/echo"
+        match.methods = ["GET", "POST"]
+        upstreams = ["http://mock-upstream:9090"]
+        timeout_ms = 1500
+        body_limit_bytes = 1048576
+
+        [[routes]]
+        id = "stream-sse"
+        match.path_prefix = "/sse"
+        match.methods = ["GET"]
+        upstreams = ["http://mock-upstream:9090"]
+        streaming = true
+        timeout_ms = 60000
+
+        [[routes]]
+        id = "stream-chunked"
+        match.path_prefix = "/chunked"
+        match.methods = ["GET"]
+        upstreams = ["http://mock-upstream:9090"]
+        streaming = true
+        timeout_ms = 60000
+
+        [[routes]]
+        id = "agent-chat"
+        kind = "llm"
+        match.path_prefix = "/v1/chat/completions"
+        match.methods = ["POST"]
+        llm_policy = "compose-chat"
+        body_limit_bytes = 1048576
+
+        [[routes]]
+        id = "agent-tools"
+        kind = "mcp"
+        match.path_prefix = "/mcp"
+        match.methods = ["POST"]
+        upstreams = ["http://mock-mcp:9400"]
+        body_limit_bytes = 1048576
+        timeout_ms = 30000
+
+        [events]
+        in_memory_capacity = 1024
+
+        [[llm.providers]]
+        id = "mock-primary"
+        kind = "openai-compatible"
+        base_url = "http://mock-llm-primary:9201"
+        default_model = "axon-sim"
+
+        [[llm.providers]]
+        id = "mock-fallback"
+        kind = "openai-compatible"
+        base_url = "http://mock-llm-fallback:9202"
+        default_model = "axon-sim"
+
+        [llm.policies.compose-chat]
+        primary = "mock-primary"
+        fallbacks = ["mock-fallback"]
+        max_input_tokens = 100000
+        max_output_tokens = 4096
+        timeout_ms = 30000
+        budget = "run-cap"
+
+        [llm.budgets.run-cap]
+        scope = "run"
+        max_total_tokens = 100000
+
+        [metering.tokengate]
+        endpoint = "http://mock-tokengate:9300"
+        queue_capacity = 1024
+        batch_size = 32
+        flush_interval_ms = 1000
+        request_timeout_ms = 5000
+        required = false
+
+        [mcp.policy]
+        default_action = "deny"
+        allow_tools = ["coding/read_file", "coding/grep", "coding/run_tests"]
+        approval_required = ["coding/write_file", "coding/apply_patch", "coding/git_commit"]
+        deny_tools = ["secrets/read", "shell/raw"]
+        protected_paths = [".env", ".env.*", ".git/**", ".ssh/**", "**/*secret*"]
+        EOF
+        exec ferrum-gateway --config /tmp/ferrum-gateway.compose.toml
+
+  mock-upstream:
+    image: ferrum-gateway:local
+    build:
+      context: .
+    entrypoint: ["mock-upstream"]
+    command: ["--bind", "0.0.0.0:9090"]
+
+  mock-llm-primary:
+    image: ferrum-gateway:local
+    build:
+      context: .
+    entrypoint: ["mock-llm"]
+    command: ["--bind", "0.0.0.0:9201", "--profile", "axon-local"]
+
+  mock-llm-fallback:
+    image: ferrum-gateway:local
+    build:
+      context: .
+    entrypoint: ["mock-llm"]
+    command: ["--bind", "0.0.0.0:9202", "--profile", "mock-llm-secondary"]
+
+  mock-mcp:
+    image: ferrum-gateway:local
+    build:
+      context: .
+    entrypoint: ["mock-mcp"]
+    command: ["--bind", "0.0.0.0:9400"]
+
+  mock-tokengate:
+    image: ferrum-gateway:local
+    build:
+      context: .
+    entrypoint: ["mock-tokengate"]
+    command: ["--bind", "0.0.0.0:9300"]
